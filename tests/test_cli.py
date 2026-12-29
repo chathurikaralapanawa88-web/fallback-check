@@ -44,6 +44,17 @@ def test_too_few_pairs_and_bad_fit():
     assert assess_fallback(80, 100, 2, 1, odd)["reason"] == "FORMULA_DOES_NOT_FIT"
 
 
+def test_risk_is_never_below_what_the_history_supports(capsys):
+    assert assess(capsys, 1000, "--history", HISTORY)["risk"] == round(1 / 42, 4)  # 40 pairs
+
+
+def test_outcomes(capsys):
+    r = assess(capsys, 800, "--history", HISTORY, "--outcomes", 2)
+    assert r["risk"] is not None
+    with pytest.raises(SystemExit):
+        assess(capsys, 800, "--history", HISTORY, "--outcomes", 4)
+
+
 def test_compare(capsys):
     r = run(capsys, "compare", "--sim", '{"11": 61, "00": 39}', "--device", '{"11": 59, "00": 41}', "--event", "11")
     assert r["disagree"] is True

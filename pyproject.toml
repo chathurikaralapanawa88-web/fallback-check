@@ -4,12 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fallback-check"
-version = "0.2.0"
+version = "0.3.0"
 description = "Check whether a simulator decision can stand in for a quantum device"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = ["numpy", "scipy", "scikit-learn"]
+
+[project.urls]
+Repository = "https://github.com/chathurikaralapanawa88-web/fallback-check"
 
 [project.scripts]
 fallback-check = "fallback_check.cli:main"

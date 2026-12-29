@@ -23,18 +23,17 @@ def one(job):
     rng = np.random.default_rng([8, int(noise * 10000), int(turn * 100), size, repeat])
     past = make_pairs(rng, size // 4, noise, over_rotation=turn)
     new = make_pairs(rng, 250, noise, over_rotation=turn)
-    formula = NoiseFormula().fit(past)
+    formula = NoiseFormula(spread=True).fit(past)
+    if formula.misfit(past) > MAX_MISFIT:
+        return 1, 0, 0
     accept = formula.predict(new) < MAX_RISK
-    return formula.misfit(past), accept.sum(), new["disagree"][accept].sum()
+    return 0, accept.sum(), new["disagree"][accept].sum()
 
 
 if __name__ == "__main__":
-    print("noise  turn  pairs | misfit median, 95th pct | abstain % | accepted % | wrong % of accepted")
+    print("noise  turn  pairs | abstain % | accepted % | wrong % of accepted")
     with ProcessPoolExecutor() as pool:
-        for device, size in product(DEVICES, SIZES):
-            r = np.array(list(pool.map(one, [(device, size, i) for i in range(REPEATS)])))
-            keep = r[r[:, 0] <= MAX_MISFIT]
-            wrong = lambda x: 100 * x[:, 2].sum() / max(x[:, 1].sum(), 1)
-            print(f"{device[0]:<6} {device[1]:<5} {size:<5} | {np.median(r[:, 0]):.2f} {np.percentile(r[:, 0], 95):.2f} | "
-                  f"{100 * (1 - len(keep) / len(r)):5.1f} | {keep[:, 1].mean() / 10 if len(keep) else 0:5.1f} | "
-                  f"{wrong(keep) if len(keep) else float('nan'):.2f} (without the fit check {wrong(r):.2f})", flush=True)
+        for (noise, turn), size in product(DEVICES, SIZES):
+            r = np.array(list(pool.map(one, [((noise, turn), size, i) for i in range(REPEATS)])))
+            abstain, accepted, wrong = r.sum(0)
+            print(f"{noise:<6} {turn:<5} {size:<5} | {100 * abstain / REPEATS:9.1f} | {accepted / (10 * REPEATS):10.1f} | {100 * wrong / max(accepted, 1):.2f}", flush=True)

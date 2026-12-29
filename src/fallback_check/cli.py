@@ -13,8 +13,9 @@ def read_history(path):
         missing = [c for c in COLUMNS if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError(f"{path} has no column: {', '.join(missing)}")
-        rows = [{c: int(row[c]) for c in COLUMNS} for row in reader]
-    history = {c: [row[c] for row in rows] for c in COLUMNS}
+        columns = [c for c in (*COLUMNS, "outcomes") if c in reader.fieldnames]
+        rows = [{c: int(row[c]) for c in columns} for row in reader]
+    history = {c: [row[c] for row in rows] for c in columns}
     if rows:
         decide(history["sim"], history["shots"])  # stops on impossible counts
         decide(history["device"], history["shots"])
@@ -27,9 +28,10 @@ def build_parser():
     a = sub.add_parser("assess", help="judge a new simulator result")
     a.add_argument("--hits", type=int, required=True, help="shots that gave the event")
     a.add_argument("--shots", type=int, required=True)
-    a.add_argument("--qubits", type=int, required=True)
-    a.add_argument("--cx", type=int, required=True, help="number of two-qubit gates")
-    a.add_argument("--history", help="CSV of past pairs with columns " + ", ".join(COLUMNS))
+    a.add_argument("--qubits", type=int, required=True, help="measured qubits")
+    a.add_argument("--cx", type=int, required=True, help="two-qubit gates in the circuit the device runs")
+    a.add_argument("--outcomes", type=int, default=1, help="bit strings that count as a hit (default 1)")
+    a.add_argument("--history", help="CSV of past pairs with columns " + ", ".join(COLUMNS) + " and optionally outcomes")
     a.add_argument("--threshold", type=float, default=0.60)
     a.add_argument("--max-risk", type=float, default=0.05)
     c = sub.add_parser("compare", help="compare a simulator run with a device run")
@@ -46,7 +48,7 @@ def main(argv=None):
     try:
         if a.command == "assess":
             history = read_history(a.history) if a.history else None
-            result = assess_fallback(a.hits, a.shots, a.qubits, a.cx, history, a.threshold, a.max_risk)
+            result = assess_fallback(a.hits, a.shots, a.qubits, a.cx, history, a.threshold, a.max_risk, a.outcomes)
         else:
             result = compare_pair(a.sim, a.device, a.event, a.threshold)
     except (OSError, ValueError) as error:
