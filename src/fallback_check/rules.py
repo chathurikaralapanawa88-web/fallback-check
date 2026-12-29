@@ -31,12 +31,22 @@ class NoiseFormula:
         self.params_ = least_squares(fun, [0.01, 0.01], bounds=(0, 2)).x
         return self
 
-    def predict(self, d):
-        """Probability that the device decision differs from the simulator decision."""
+    def _expected(self, d):
+        """Expected device rate and its standard deviation."""
         n = d["shots"]
         s = (d["sim"] + 0.5) / (n + 1)
         mean = self._device_rate(self.params_, d)
         q = np.clip(mean, 1e-3, 1 - 1e-3)
-        sd = np.sqrt((self._keep(self.params_, d) ** 2 * s * (1 - s) + q * (1 - q)) / n)
+        return mean, np.sqrt((self._keep(self.params_, d) ** 2 * s * (1 - s) + q * (1 - q)) / n)
+
+    def misfit(self, d):
+        """Mean squared error in units of the expected spread. Near 1 is a good fit."""
+        mean, sd = self._expected(d)
+        return float(np.mean(((d["device"] / d["shots"] - mean) / sd) ** 2))
+
+    def predict(self, d):
+        """Probability that the device decision differs from the simulator decision."""
+        n = d["shots"]
+        mean, sd = self._expected(d)
         yes = norm.sf((self.threshold - 0.5 / n - mean) / sd)
         return np.where(decide(d["sim"], n, self.threshold), 1 - yes, yes)

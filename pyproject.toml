@@ -4,12 +4,15 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fallback-check"
-version = "0.1.0"
+version = "0.2.0"
 description = "Check whether a simulator decision can stand in for a quantum device"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 dependencies = ["numpy", "scipy", "scikit-learn"]
+
+[project.scripts]
+fallback-check = "fallback_check.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest", "qiskit", "qiskit-aer", "matplotlib", "pandas"]

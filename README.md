@@ -39,6 +39,19 @@ Run a circuit, count how often every qubit reads 1, and divide by the number of 
 
 The smallest size tested was 24. "Beats" means the 95% interval of the mean difference is below zero at that size and at every larger one.
 
+## Can the tool be trusted?
+
+Tested on simulated devices, 200 repeats each, with a 5% risk limit:
+
+| Device | Wrong among `PROVISIONAL` | Refused because the formula does not fit |
+|---|---|---|
+| Noise 0 to 2% | 0.5 to 1.1% | 0% |
+| Noise 4% | 0.7 to 1.1% | 0 to 7% |
+| Noise 1%, rotation error 0.05 to 0.10 rad | 0.8 to 1.8% | 0 to 6% |
+| Noise 1%, rotation error 0.20 rad | 6.7% where not refused | 96 to 100% |
+
+Ranges cover histories of 24, 96 and 400 pairs. With the 0.20 rad error and no fit check, 6.3 to 6.4% would be wrong, which is above the limit. The fit check stops almost all of these cases, but 24 pairs can miss some. Its cut-off was chosen on one set of random devices and these numbers come from another.
+
 ## Limitations
 
 - The formula has the same shape as the simulated noise, which favours it. The rotation tests were added after the first results to check this.
@@ -55,6 +68,22 @@ pip install -e ".[dev]"
 pytest
 ```
 
+Judge a new simulator result. The history file holds past pairs from the same device:
+
+```bash
+fallback-check assess --hits 605 --shots 1000 --qubits 2 --cx 1 --history examples/history.csv
+```
+
+| Status | Meaning |
+|---|---|
+| `PROVISIONAL` | The estimated risk is below the limit (5% unless you change it). Use the simulator decision for now. |
+| `RECHECK` | The risk is too high. Wait for the device. |
+| `ABSTAIN` | There is not enough evidence, so the risk is `null`. The reason says why: no history, too few pairs, a circuit unlike the history, or a formula that does not fit. |
+
+`examples/history.csv` is synthetic. Replace it with real pairs before using the tool on a real device.
+
+Compare two runs in Python:
+
 ```python
 from fallback_check import compare_pair
 
@@ -62,7 +91,7 @@ compare_pair({"11": 61, "00": 39}, {"11": 59, "00": 41}, event="11")
 # "disagree": True, because 61% passes the 60% threshold and 59% does not
 ```
 
-Repeat the study (about 14 minutes on 2 CPUs):
+Repeat the study (about 20 minutes on 2 CPUs):
 
 ```bash
 python experiments/run_study.py
@@ -70,6 +99,7 @@ python experiments/run_study.py --noise 0.01 --over-rotation 0.05 --out results/
 python experiments/run_study.py --noise 0.01 --over-rotation 0.10 --out results/rotation_0.10.csv
 python experiments/summarize.py
 python experiments/make_figure.py
+python experiments/check_policy.py
 ```
 
 The number of worker processes does not change the results. The plan is in [docs/STUDY_PLAN.md](docs/STUDY_PLAN.md).
