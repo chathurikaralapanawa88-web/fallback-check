@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import sys
 
 from .decisions import compare_pair, decide
 from .policy import COLUMNS, assess_fallback
@@ -32,6 +33,7 @@ def build_parser():
     a.add_argument("--cx", type=int, required=True, help="two-qubit gates in the circuit the device runs")
     a.add_argument("--outcomes", type=int, default=1, help="bit strings that count as a hit (default 1)")
     a.add_argument("--history", help="CSV of past pairs with columns " + ", ".join(COLUMNS) + " and optionally outcomes")
+    a.add_argument("--controls", help="CSV of other runs from the same day, with the same columns as the history")
     a.add_argument("--threshold", type=float, default=0.60)
     a.add_argument("--max-risk", type=float, default=0.05)
     c = sub.add_parser("compare", help="compare a simulator run with a device run")
@@ -39,6 +41,11 @@ def build_parser():
     c.add_argument("--device", type=json.loads, required=True)
     c.add_argument("--event", required=True, help="outcome to count, for example 11")
     c.add_argument("--threshold", type=float, default=0.60)
+    t = sub.add_parser("train", help="check data, train, evaluate, choose a method and save a version")
+    m = sub.add_parser("monitor", help="compare new runs with the saved version; exit code 2 means drift")
+    for s in (t, m):
+        s.add_argument("csv", help="runs with the columns machine, session, circuit, outcomes and those of a history")
+        s.add_argument("--models", default="models", help="folder of saved versions")
     return p
 
 
@@ -48,12 +55,18 @@ def main(argv=None):
     try:
         if a.command == "assess":
             history = read_history(a.history) if a.history else None
-            result = assess_fallback(a.hits, a.shots, a.qubits, a.cx, history, a.threshold, a.max_risk, a.outcomes)
+            controls = read_history(a.controls) if a.controls else None
+            result = assess_fallback(a.hits, a.shots, a.qubits, a.cx, history, a.threshold, a.max_risk, a.outcomes, controls)
+        elif a.command in ("train", "monitor"):
+            from . import pipeline  # slow to load, so only when needed
+            result = getattr(pipeline, a.command)(a.csv, a.models)
         else:
             result = compare_pair(a.sim, a.device, a.event, a.threshold)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(result, indent=2))
+    if a.command == "monitor" and result["drift"]:
+        sys.exit(2)
 
 
 if __name__ == "__main__":

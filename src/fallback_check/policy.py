@@ -6,16 +6,19 @@ from .rules import NoiseFormula
 
 MIN_PAIRS = 24     # smallest history tested in the study
 MAX_MISFIT = 3.0   # near 1 when the noise formula explains the history
+MAX_DROP = 2.0     # a control this many standard deviations too low is a warning
 COLUMNS = ("sim", "device", "shots", "qubits", "cx")
 
 
-def assess_fallback(hits, shots, qubits, cx, history=None, threshold=0.60, max_risk=0.05, outcomes=1):
+def assess_fallback(hits, shots, qubits, cx, history=None, threshold=0.60, max_risk=0.05, outcomes=1,
+                    controls=None):
     """Return PROVISIONAL, RECHECK or ABSTAIN, with the reason.
 
     history holds past simulator and device pairs from one device: a dictionary
     with the columns sim, device, shots, qubits and cx. Use the number of measured
     qubits and the two-qubit gates in the circuit the device really ran.
     outcomes is how many bit strings count as a hit; history may hold it as a column.
+    controls holds other runs from the same day, with the same columns as history.
     """
     if not 0 < threshold < 1 or not 0 < max_risk < 1:
         raise ValueError("threshold and max_risk must be between 0 and 1")
@@ -40,6 +43,12 @@ def assess_fallback(hits, shots, qubits, cx, history=None, threshold=0.60, max_r
     formula = NoiseFormula(threshold, spread=True).fit(history)
     if formula.misfit(history) > MAX_MISFIT:
         return abstain("FORMULA_DOES_NOT_FIT")
+    if controls is not None:
+        controls = {k: np.asarray(controls[k]) for k in (*COLUMNS, "outcomes") if k in controls}
+        if len(controls["sim"]) == 0:
+            raise ValueError("controls has no rows")
+        if formula.z_scores(controls).min() <= -MAX_DROP:
+            return abstain("CONTROLS_FAILED")
     new = {"sim": np.array([hits]), "shots": np.array([shots]), "qubits": np.array([qubits]), "cx": np.array([cx]),
            "outcomes": np.array([outcomes])}
     # Rare device failures happen, so a short history cannot support a risk near zero.

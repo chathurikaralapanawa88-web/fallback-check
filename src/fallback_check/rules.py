@@ -71,10 +71,14 @@ class NoiseFormula:
         mean, sd = self._shot_error(d)
         return mean, np.sqrt(sd ** 2 + (self.spread_ * self._change(d)) ** 2)
 
+    def z_scores(self, d):
+        """Distance of each device rate from its expected value, in standard deviations."""
+        mean, sd = self._expected(d)
+        return (d["device"] / d["shots"] - mean) / sd
+
     def misfit(self, d):
         """Mean squared error in units of the expected spread. Near 1 is a good fit."""
-        mean, sd = self._expected(d)
-        return float(np.mean(((d["device"] / d["shots"] - mean) / sd) ** 2))
+        return float(np.mean(self.z_scores(d) ** 2))
 
     def predict(self, d):
         """Probability that the device decision differs from the simulator decision."""

@@ -29,6 +29,53 @@ With nine thresholds from 0.50 to 0.90, 0 of 148 accepted decisions were wrong o
 
 Data: [qbench](https://github.com/asif-saad/qbench) by Asif Mohammed Saad ([paper](https://arxiv.org/abs/2612.15947)), CC BY 4.0. `data/real_devices.csv` holds counts taken from its raw records, plus the simulator column added here.
 
+## Machine learning pipeline
+
+New in version 0.4. A learned model replaces the noise formula only if it is clearly better on later data.
+
+| Step | What it does |
+|---|---|
+| Data | Rejects impossible or duplicate rows, with the reason |
+| Features | Shots, qubits, gates, distance from the threshold, expected device result |
+| Train | Logistic regression and random forest |
+| Evaluate | Predicts each session from earlier sessions only |
+| Gate | Keeps the formula unless a model has a clearly lower Brier score and at most 5% wrong |
+| Register | Saves each version with its data and scores |
+| Serve | Python and a web API |
+| Monitor | Finds machines that no longer behave like their history |
+
+Sessions 4 to 7 of the real data were treated as the future, with nine thresholds from 0.50 to 0.90. Always trusting the simulator would be wrong in 586 of 1,296 decisions.
+
+| Method | Accepted | Wrong | Brier score (lower is better) |
+|---|---|---|---|
+| **Noise formula (chosen by the gate)** | 493 | 8 (1.6%) | **0.0462** |
+| Random forest | 366 | 9 (2.5%) | 0.0476 |
+| Logistic regression | 382 | 5 (1.3%) | 0.0621 |
+
+**Machine learning did not win here.** The random forest was not clearly different from the formula, and logistic regression was worse. All 8 wrong decisions were on Garnet, where they are 6.8% of 118 accepted. Six of them are one failed run counted at six thresholds.
+
+### Control circuits
+
+A few known circuits from the same day can show that a machine is having a bad day. If one falls 2 standard deviations or more below its expected result, the tool answers `ABSTAIN`.
+
+| Controls | Accepted | Wrong |
+|---|---|---|
+| None | 493 | 8 |
+| 3 random (mean) | 448 | 4.2 |
+| 5 random (mean) | 431 | 2.3 |
+| 11 | 419 | 0 |
+
+**This check was added after seeing the errors in this same data, so it still needs a test on new data.** Zero errors here does not promise zero errors later. With a limit of 3 standard deviations, 1 of 427 was wrong.
+
+```bash
+fallback-check train data/real_devices.csv
+fallback-check monitor new_runs.csv      # exit code 2 means drift: check the machine, then train again
+uvicorn fallback_check.api:app           # needs: pip install "fallback-check[api]"
+python experiments/replay_pipeline.py    # repeats the results above
+```
+
+Add controls to a single check with `fallback-check assess ... --controls today.csv`. The web API has no login, so do not open it to the internet as it is. Nothing collects new device data or retrains by itself.
+
 The rest of this page is about simulated devices.
 
 ## Main findings on simulated devices
@@ -100,7 +147,7 @@ fallback-check assess --hits 605 --shots 1000 --qubits 2 --cx 1 --history exampl
 |---|---|
 | `PROVISIONAL` | The estimated risk is below the limit (5% unless you change it). Use the simulator decision for now. |
 | `RECHECK` | The risk is too high. Wait for the device. |
-| `ABSTAIN` | There is not enough evidence, so the risk is `null`. The reason says why: no history, too few pairs, a circuit unlike the history, or a formula that does not fit. |
+| `ABSTAIN` | There is not enough evidence, so the risk is `null`. The reason says why: no history, too few pairs, a circuit unlike the history, a formula that does not fit, or failed controls. |
 
 Use the number of measured qubits, and the two-qubit gates in the circuit the device really ran. If more than one bit string counts as a hit, add `--outcomes`. The lowest risk the tool reports is 1 / (pairs + 2), because a short history cannot rule out a rare failure.
 
